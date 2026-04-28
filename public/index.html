@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAP AI Agent</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0d1117;
+      color: #e6edf3;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── Layout ── */
+    #app { display: flex; flex: 1; overflow: hidden; }
+
+    /* ── Sidebar ── */
+    #sidebar {
+      width: 260px;
+      background: #010409;
+      border-right: 1px solid #21262d;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+
+    #sidebar-header {
+      padding: 14px 12px 10px;
+      border-bottom: 1px solid #21262d;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .sap-logo {
+      background: #0070f3;
+      color: white;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 3px 8px;
+      border-radius: 4px;
+    }
+
+    #sidebar-header span { font-size: 14px; font-weight: 600; }
+
+    #new-chat-btn {
+      width: calc(100% - 24px);
+      margin: 10px 12px;
+      background: #21262d;
+      color: #e6edf3;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 13px;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.15s;
+    }
+    #new-chat-btn:hover { background: #30363d; }
+
+    #sessions-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 4px 8px;
+    }
+
+    .session-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      color: #8b949e;
+      transition: background 0.15s;
+      position: relative;
+      group: true;
+    }
+    .session-item:hover { background: #161b22; color: #e6edf3; }
+    .session-item.active { background: #161b22; color: #e6edf3; }
+
+    .session-title {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .session-delete {
+      display: none;
+      background: none;
+      border: none;
+      color: #484f58;
+      cursor: pointer;
+      padding: 2px 4px;
+      font-size: 14px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+    .session-item:hover .session-delete { display: block; }
+    .session-delete:hover { color: #f85149; background: #21262d; }
+
+    /* ── Main area ── */
+    #main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    #chat-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .message {
+      max-width: 85%;
+      border-radius: 12px;
+      padding: 12px 16px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .message.user {
+      background: #1f6feb;
+      color: #fff;
+      align-self: flex-end;
+      border-bottom-right-radius: 4px;
+    }
+
+    .message.assistant {
+      background: #161b22;
+      border: 1px solid #30363d;
+      align-self: flex-start;
+      border-bottom-left-radius: 4px;
+    }
+
+    .message.tool-block {
+      background: #0d1117;
+      border: 1px solid #21262d;
+      align-self: flex-start;
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-size: 12px;
+      color: #8b949e;
+      padding: 8px 14px;
+      border-radius: 6px;
+      max-width: 90%;
+    }
+
+    .tool-name { color: #79c0ff; font-weight: 600; margin-bottom: 4px; }
+    .tool-result { color: #a5d6ff; margin-top: 4px; }
+
+    .thinking-indicator {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #8b949e;
+      font-size: 13px;
+      align-self: flex-start;
+    }
+
+    .dot-anim span {
+      display: inline-block;
+      width: 6px; height: 6px;
+      background: #58a6ff;
+      border-radius: 50%;
+      margin: 0 2px;
+      animation: bounce 1.2s infinite;
+    }
+    .dot-anim span:nth-child(2) { animation-delay: 0.2s; }
+    .dot-anim span:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes bounce {
+      0%, 80%, 100% { transform: translateY(0); }
+      40% { transform: translateY(-6px); }
+    }
+
+    .message code, .message pre {
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 4px;
+      padding: 2px 5px;
+      font-family: 'Consolas', monospace;
+      font-size: 13px;
+    }
+    .message pre { padding: 10px; overflow-x: auto; }
+
+    /* ── Input ── */
+    #input-area {
+      background: #161b22;
+      border-top: 1px solid #30363d;
+      padding: 16px 24px;
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+    }
+
+    #message-input {
+      flex: 1;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      color: #e6edf3;
+      font-size: 14px;
+      padding: 10px 14px;
+      resize: none;
+      min-height: 44px;
+      max-height: 160px;
+      outline: none;
+      transition: border-color 0.2s;
+      font-family: inherit;
+    }
+    #message-input:focus { border-color: #58a6ff; }
+    #message-input::placeholder { color: #484f58; }
+
+    #send-btn {
+      background: #238636;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 20px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      height: 44px;
+      transition: background 0.2s;
+    }
+    #send-btn:hover { background: #2ea043; }
+    #send-btn:disabled { background: #21262d; color: #484f58; cursor: not-allowed; }
+
+    /* empty state */
+    #empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #484f58;
+      gap: 8px;
+    }
+    #empty-state .big { font-size: 32px; }
+    #empty-state p { font-size: 14px; }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Sidebar -->
+  <div id="sidebar">
+    <div id="sidebar-header">
+      <div class="sap-logo">SAP</div>
+      <span>AI Agent</span>
+    </div>
+    <button id="new-chat-btn">+ Новый чат</button>
+    <div id="sessions-list"></div>
+  </div>
+
+  <!-- Main -->
+  <div id="main">
+    <div id="chat-area">
+      <div id="empty-state">
+        <div class="big">💬</div>
+        <p>Выбери чат или создай новый</p>
+      </div>
+    </div>
+    <div id="input-area">
+      <textarea id="message-input" placeholder="Спроси агента про SAP..." rows="1"></textarea>
+      <button id="send-btn">Отправить</button>
+    </div>
+  </div>
+
+</div>
+<script>
+  let currentSessionId = null;
+
+  // ── API helpers ───────────────────────────────────────────────────────────
+
+  async function apiGet(path) {
+    const r = await fetch(path);
+    return r.json();
+  }
+
+  async function apiPost(path, body) {
+    const r = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return r;
+  }
+
+  async function apiDelete(path) {
+    return fetch(path, { method: 'DELETE' });
+  }
+
+  async function apiPatch(path, body) {
+    return fetch(path, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  }
+
+  // ── Sessions sidebar ──────────────────────────────────────────────────────
+
+  async function loadSessions() {
+    const { sessions } = await apiGet('/api/sessions');
+    renderSessions(sessions);
+  }
+
+  function renderSessions(sessions) {
+    const list = document.getElementById('sessions-list');
+    list.innerHTML = '';
+    if (!sessions.length) {
+      list.innerHTML = '<div style="padding:12px;color:#484f58;font-size:12px">Нет чатов</div>';
+      return;
+    }
+    for (const s of sessions) {
+      const item = document.createElement('div');
+      item.className = 'session-item' + (s.id === currentSessionId ? ' active' : '');
+      item.dataset.id = s.id;
+      item.innerHTML = `
+        <span class="session-title" title="${escapeHtml(s.title)}">${escapeHtml(s.title)}</span>
+        <button class="session-delete" title="Удалить">✕</button>
+      `;
+      item.querySelector('.session-title').addEventListener('click', () => openSession(s.id, s.title));
+      item.querySelector('.session-delete').addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await apiDelete(`/api/sessions/${s.id}`);
+        if (currentSessionId === s.id) {
+          currentSessionId = null;
+          clearChat();
+        }
+        loadSessions();
+      });
+      list.appendChild(item);
+    }
+  }
+
+  async function openSession(id, title) {
+    currentSessionId = id;
+    document.getElementById('message-input').focus();
+
+    // Mark active
+    document.querySelectorAll('.session-item').forEach(el => {
+      el.classList.toggle('active', el.dataset.id === id);
+    });
+
+    // Load history
+    clearChat();
+    const { messages } = await apiGet(`/api/sessions/${id}/history`);
+    for (const msg of messages) {
+      if (msg.role === 'user') appendMessage('user', msg.content ?? '');
+      else if (msg.role === 'assistant' && msg.content) appendMessage('assistant', msg.content);
+    }
+
+    if (!messages.length) {
+      appendMessage('assistant', `Чат восстановлен: **${title}**\nЧем могу помочь?`);
+    }
+  }
+
+  async function createNewSession() {
+    const { sessionId } = await (await apiPost('/api/sessions', {})).json();
+    currentSessionId = sessionId;
+    clearChat();
+    appendMessage('assistant', 'Новый чат создан. Я готов работать с SAP.\n\nПримеры:\n• "прочитай класс ZCL_HR_UTILS"\n• "напиши юнит тесты для ZCL_HR_UTILS"\n• "покажи последние short dumps"');
+    await loadSessions();
+    // Mark active
+    document.querySelectorAll('.session-item').forEach(el => {
+      el.classList.toggle('active', el.dataset.id === sessionId);
+    });
+  }
+
+  // ── Chat rendering ────────────────────────────────────────────────────────
+
+  function clearChat() {
+    const area = document.getElementById('chat-area');
+    area.innerHTML = '';
+  }
+
+  function appendMessage(role, content) {
+    const area = document.getElementById('chat-area');
+    const div = document.createElement('div');
+    div.className = `message ${role}`;
+    div.innerHTML = renderMarkdown(content);
+    area.appendChild(div);
+    area.scrollTop = area.scrollHeight;
+    return div;
+  }
+
+  function appendToolBlock(tool, args, result) {
+    const area = document.getElementById('chat-area');
+    const div = document.createElement('div');
+    div.className = 'message tool-block';
+    const argsStr = JSON.stringify(args, null, 2).slice(0, 200);
+    div.innerHTML = `<div class="tool-name">⚙ ${tool}</div>`
+      + `<div style="color:#56d364">${escapeHtml(argsStr)}</div>`
+      + (result ? `<div class="tool-result">→ ${escapeHtml(result.slice(0, 600))}</div>` : '');
+    area.appendChild(div);
+    area.scrollTop = area.scrollHeight;
+    return div;
+  }
+
+  function showThinking() {
+    removeThinking();
+    const area = document.getElementById('chat-area');
+    const div = document.createElement('div');
+    div.className = 'thinking-indicator';
+    div.id = 'thinking';
+    div.innerHTML = '<div class="dot-anim"><span></span><span></span><span></span></div> Агент думает…';
+    area.appendChild(div);
+    area.scrollTop = area.scrollHeight;
+  }
+
+  function removeThinking() {
+    document.getElementById('thinking')?.remove();
+  }
+
+  function renderMarkdown(text) {
+    let html = escapeHtml(text);
+    html = html.replace(/```([\s\S]*?)```/g, '<pre>$1</pre>');
+    html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+    html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    html = html.replace(/\n/g, '<br>');
+    return html;
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  // ── Send message ──────────────────────────────────────────────────────────
+
+  async function sendMessage() {
+    if (!currentSessionId) {
+      await createNewSession();
+    }
+
+    const input = document.getElementById('message-input');
+    const btn = document.getElementById('send-btn');
+    const text = input.value.trim();
+    if (!text) return;
+
+    input.value = '';
+    input.style.height = 'auto';
+    btn.disabled = true;
+
+    appendMessage('user', text);
+    showThinking();
+
+    const pendingTools = {};
+
+    const response = await fetch(`/api/sessions/${currentSessionId}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: text }),
+    });
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        try {
+          const event = JSON.parse(line.slice(6));
+          handleEvent(event, pendingTools);
+        } catch {}
+      }
+    }
+
+    removeThinking();
+    btn.disabled = false;
+    input.focus();
+
+    // Refresh sidebar to update title/order
+    loadSessions();
+  }
+
+  function handleEvent(event, pendingTools) {
+    switch (event.type) {
+      case 'thinking':
+        showThinking();
+        break;
+      case 'tool_call': {
+        removeThinking();
+        const block = appendToolBlock(event.tool, event.args || {}, null);
+        pendingTools[event.tool] = block;
+        showThinking();
+        break;
+      }
+      case 'tool_result': {
+        removeThinking();
+        const existing = pendingTools[event.tool];
+        if (existing) {
+          let resultDiv = existing.querySelector('.tool-result');
+          if (!resultDiv) {
+            resultDiv = document.createElement('div');
+            resultDiv.className = 'tool-result';
+            existing.appendChild(resultDiv);
+          }
+          resultDiv.textContent = '→ ' + event.result.slice(0, 600);
+        }
+        showThinking();
+        break;
+      }
+      case 'answer':
+        removeThinking();
+        appendMessage('assistant', event.content);
+        break;
+      case 'error':
+        removeThinking();
+        appendMessage('assistant', '❌ ' + event.message);
+        break;
+    }
+  }
+
+  // ── Event listeners ───────────────────────────────────────────────────────
+
+  document.getElementById('message-input').addEventListener('input', function () {
+    this.style.height = 'auto';
+    this.style.height = Math.min(this.scrollHeight, 160) + 'px';
+  });
+
+  document.getElementById('message-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  document.getElementById('send-btn').addEventListener('click', sendMessage);
+  document.getElementById('new-chat-btn').addEventListener('click', createNewSession);
+
+  // ── Init ──────────────────────────────────────────────────────────────────
+
+  loadSessions();
+</script>
+</body>
+</html>
